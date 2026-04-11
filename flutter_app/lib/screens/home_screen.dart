@@ -1,6 +1,10 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../services/detector.dart';
+import 'result_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -12,8 +16,13 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   File? _image;
-  bool _loading = false;
+  bool _loadingImage = false;
+  bool _inferring = false;
+  String _inferringLabel = 'Analysing photo…';
+
   final ImagePicker _picker = ImagePicker();
+  final FishDetector _detector = FishDetector();
+
   late final AnimationController _fadeController;
   late final Animation<double> _fadeAnimation;
 
@@ -33,28 +42,74 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     _fadeController.dispose();
+    _detector.dispose();
     super.dispose();
   }
 
+  // ─── Pick image from camera / gallery ─────────────────────────────────────
   Future<void> _pickImage(ImageSource source) async {
     try {
-      setState(() => _loading = true);
+      setState(() => _loadingImage = true);
       final XFile? picked = await _picker.pickImage(
         source: source,
         imageQuality: 95,
       );
       if (picked != null && mounted) {
-        setState(() => _image = File(picked.path));
+        setState(() {
+          _image = File(picked.path);
+          _loadingImage = false;
+        });
         _fadeController
           ..reset()
           ..forward();
+      } else {
+        if (mounted) setState(() => _loadingImage = false);
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _loadingImage = false);
         _showError('Could not load image — please check app permissions.');
       }
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  // ─── Run TFLite inference ──────────────────────────────────────────────────
+  Future<void> _runInference() async {
+    if (_image == null || !mounted) return;
+
+    setState(() {
+      _inferring = true;
+      _inferringLabel = 'Loading model…';
+    });
+
+    try {
+      // Slight delay so the first label ("Loading model…") is visible
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (mounted) setState(() => _inferringLabel = 'Running detection…');
+
+      final result = await _detector.detect(_image!);
+
+      if (mounted) setState(() => _inferringLabel = 'Almost done…');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      if (!mounted) return;
+
+      setState(() => _inferring = false);
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ResultScreen(
+            imageBytes: result.annotatedImageBytes,
+            detections: result.detections,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _inferring = false);
+        _showError('Detection failed: $e');
+      }
     }
   }
 
@@ -90,7 +145,6 @@ class _HomeScreenState extends State<HomeScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Handle bar
                 Container(
                   width: 36,
                   height: 4,
@@ -148,58 +202,262 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final hasImage = _image != null;
+    final busy = _loadingImage || _inferring;
 
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      appBar: AppBar(
-        title: const Text('Image Viewer'),
-        centerTitle: true,
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
-        elevation: 0,
-        actions: [
-          if (hasImage)
-            Tooltip(
-              message: 'Clear image',
-              child: IconButton(
-                icon: const Icon(Icons.delete_outline_rounded),
-                onPressed: _clearImage,
-              ),
-            ),
-        ],
-      ),
-      body: _loading
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: scheme.primary),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Loading image…',
-                    style: TextStyle(color: scheme.onSurfaceVariant),
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: scheme.surface,
+          appBar: AppBar(
+            title: const Text('Fish Basket Counter'),
+            centerTitle: true,
+            backgroundColor: scheme.primary,
+            foregroundColor: scheme.onPrimary,
+            elevation: 0,
+            actions: [
+              if (hasImage && !busy)
+                Tooltip(
+                  message: 'Clear image',
+                  child: IconButton(
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    onPressed: _clearImage,
                   ),
-                ],
-              ),
-            )
-          : hasImage
-              ? FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: _ImageDisplay(image: _image!),
+                ),
+            ],
+          ),
+          body: _loadingImage
+              ? _SimpleLoading(
+                  label: 'Loading image…',
+                  scheme: scheme,
                 )
-              : _Placeholder(onTap: _showSourceSheet),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showSourceSheet,
-        icon: const Icon(Icons.add_photo_alternate_rounded),
-        label: Text(hasImage ? 'Change' : 'Pick Image'),
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
+              : hasImage
+                  ? FadeTransition(
+                      opacity: _fadeAnimation,
+                      child: Column(
+                        children: [
+                          Expanded(child: _ImageDisplay(image: _image!)),
+                          if (!busy)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                              child: Row(
+                                children: [
+                                  // Change photo button
+                                  OutlinedButton.icon(
+                                    onPressed: _showSourceSheet,
+                                    icon: const Icon(
+                                        Icons.add_photo_alternate_rounded),
+                                    label: const Text('Change'),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 20, vertical: 14),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  // Process button
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed: _runInference,
+                                      icon: const Icon(
+                                          Icons.play_arrow_rounded),
+                                      label: const Text(
+                                        'Process',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: scheme.primary,
+                                        foregroundColor: scheme.onPrimary,
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 14),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    )
+                  : _Placeholder(onTap: _showSourceSheet),
+          floatingActionButton: (!hasImage && !busy)
+              ? FloatingActionButton.extended(
+                  onPressed: _showSourceSheet,
+                  icon: const Icon(Icons.add_photo_alternate_rounded),
+                  label: const Text('Pick Image'),
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                )
+              : null,
+        ),
+
+        // ── Full-screen inference loading overlay ──────────────────────────
+        if (_inferring)
+          _InferenceLoadingOverlay(label: _inferringLabel, scheme: scheme),
+      ],
+    );
+  }
+}
+
+// ─── Inference loading overlay ────────────────────────────────────────────────
+
+class _InferenceLoadingOverlay extends StatefulWidget {
+  final String label;
+  final ColorScheme scheme;
+
+  const _InferenceLoadingOverlay({
+    required this.label,
+    required this.scheme,
+  });
+
+  @override
+  State<_InferenceLoadingOverlay> createState() =>
+      _InferenceLoadingOverlayState();
+}
+
+class _InferenceLoadingOverlayState extends State<_InferenceLoadingOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulseCtrl;
+  late final Animation<double> _pulseAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat(reverse: true);
+    _pulseAnim = Tween<double>(begin: 0.85, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withAlpha(160),
+      child: Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+          decoration: BoxDecoration(
+            color: widget.scheme.surface,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(80),
+                blurRadius: 40,
+                offset: const Offset(0, 16),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Pulsing icon
+              ScaleTransition(
+                scale: _pulseAnim,
+                child: Container(
+                  width: 90,
+                  height: 90,
+                  decoration: BoxDecoration(
+                    color: widget.scheme.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.psychology_rounded,
+                    size: 48,
+                    color: widget.scheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              Text(
+                'AI Processing',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: widget.scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 8),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: Text(
+                  widget.label,
+                  key: ValueKey(widget.label),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: widget.scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  minHeight: 6,
+                  backgroundColor: widget.scheme.primaryContainer,
+                  color: widget.scheme.primary,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'YOLO11n — INT8 quantised',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: widget.scheme.onSurfaceVariant.withAlpha(130),
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-// ─── Image display with zoom & pan ──────────────────────────────────────────
+// ─── Simple loading indicator ──────────────────────────────────────────────────
+
+class _SimpleLoading extends StatelessWidget {
+  final String label;
+  final ColorScheme scheme;
+
+  const _SimpleLoading({required this.label, required this.scheme});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(color: scheme.primary),
+          const SizedBox(height: 16),
+          Text(label, style: TextStyle(color: scheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Image display with zoom & pan ────────────────────────────────────────────
 
 class _ImageDisplay extends StatelessWidget {
   final File image;
@@ -221,14 +479,11 @@ class _ImageDisplay extends StatelessWidget {
             ),
           ),
         ),
-        // Zoom hint that fades after first render
         Positioned(
           bottom: 80,
           left: 0,
           right: 0,
-          child: Center(
-            child: _ZoomHint(),
-          ),
+          child: Center(child: _ZoomHint()),
         ),
       ],
     );
@@ -295,7 +550,7 @@ class _ZoomHintState extends State<_ZoomHint>
   }
 }
 
-// ─── Empty state placeholder ─────────────────────────────────────────────────
+// ─── Empty state placeholder ──────────────────────────────────────────────────
 
 class _Placeholder extends StatelessWidget {
   final VoidCallback onTap;
@@ -337,7 +592,7 @@ class _Placeholder extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Tap anywhere or press the button below\nto pick a photo from camera or gallery.',
+              'Upload a photo of fish baskets\nand the AI will detect and count them.',
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,

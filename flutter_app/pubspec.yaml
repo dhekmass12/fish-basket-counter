@@ -1,5 +1,5 @@
 name: flutter_app
-description: A simple image viewer Flutter application.
+description: Fish Basket Counter — AI-powered detection app.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   image_picker: ^1.2.1
   cupertino_icons: ^1.0.8
+  tflite_flutter: ^0.11.0
+  image: ^4.3.0
 
 dev_dependencies:
   flutter_test:
@@ -19,3 +21,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/models/int8.tflite
