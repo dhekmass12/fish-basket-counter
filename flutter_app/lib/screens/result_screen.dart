@@ -67,6 +67,7 @@ class _ResultScreenState extends State<ResultScreen>
             children: [
               // ── Annotated image ──────────────────────────────────────────
               Expanded(
+                flex: 3,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: ClipRRect(
@@ -83,47 +84,60 @@ class _ResultScreenState extends State<ResultScreen>
                 ),
               ),
 
-              // ── Count card ───────────────────────────────────────────────
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: _CountCard(count: count, scheme: scheme),
-              ),
-
-              // ── Detection list ───────────────────────────────────────────
-              if (widget.detections.isNotEmpty)
-                SizedBox(
-                  height: 100,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: widget.detections.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (ctx, i) => _DetectionChip(
-                      index: i + 1,
-                      detection: widget.detections[i],
-                      scheme: scheme,
-                    ),
-                  ),
-                ),
-
-              // ── Go back button ───────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('Analyse Another Photo'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.primary,
-                      foregroundColor: scheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+              // ── Bottom Controls ──────────────────────────────────────────
+              Flexible(
+                flex: 2,
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // ── Count card ───────────────────────────────────────────────
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: _CountCard(count: count, scheme: scheme),
                       ),
-                    ),
+
+                      // ── Detection list ───────────────────────────────────────────
+                      if (widget.detections.isNotEmpty)
+                        SizedBox(
+                          height: 120, // Slightly more height for the chips
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: widget.detections.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 10),
+                            itemBuilder: (ctx, i) => _DetectionChip(
+                              index: i + 1,
+                              detection: widget.detections[i],
+                              scheme: scheme,
+                            ),
+                          ),
+                        ),
+
+                      // ── Go back button ───────────────────────────────────────────
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            label: const Text('Analyse Another Photo'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: scheme.primary,
+                              foregroundColor: scheme.onPrimary,
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

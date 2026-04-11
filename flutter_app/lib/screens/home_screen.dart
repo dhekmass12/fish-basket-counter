@@ -42,7 +42,6 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     _fadeController.dispose();
-    _detector.dispose();
     super.dispose();
   }
 
