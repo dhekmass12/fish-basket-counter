@@ -100,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen>
         MaterialPageRoute(
           builder: (_) => ResultScreen(
             imageBytes: result.annotatedImageBytes,
+            detections: result.detections,
           ),
         ),
       );
