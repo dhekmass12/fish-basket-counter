@@ -42,7 +42,8 @@ class FishDetector {
 
   // Model was trained and exported at imgsz=416
   static const int _inputSize = 416;
-  static const double _confidenceThreshold = 0.35;
+  // Matches the notebook's conf=0.25 used during test inference
+  static const double _confidenceThreshold = 0.25;
 
   // Single-class model: class 0 = "Basket"
   static const List<String> _classNames = ['Basket'];
@@ -123,15 +124,15 @@ class FishDetector {
   }
 
   // ─── Parse output ─────────────────────────────────────────────────────────
-  // Output row: [x1, y1, x2, y2, confidence, class_id] in 416-px space.
-  // Scale to original image dimensions and filter by confidence.
+  // The TFLite NMS layer outputs normalized coordinates [0, 1]:
+  //   row = [x1, y1, x2, y2, confidence, class_id]
+  // where x/y values are relative to the input image size.
+  // Multiply by the original image dimensions to get absolute pixel coords.
   List<Detection> _parseOutput(
     List<List<double>> output, // [300, 6]
     int origW,
     int origH,
   ) {
-    final scaleX = origW / _inputSize;
-    final scaleY = origH / _inputSize;
     final detections = <Detection>[];
 
     for (final row in output) {
@@ -140,10 +141,11 @@ class FishDetector {
 
       final classIndex = row[5].round().clamp(0, _classNames.length - 1);
 
-      final x1 = (row[0] * scaleX).clamp(0.0, origW.toDouble());
-      final y1 = (row[1] * scaleY).clamp(0.0, origH.toDouble());
-      final x2 = (row[2] * scaleX).clamp(0.0, origW.toDouble());
-      final y2 = (row[3] * scaleY).clamp(0.0, origH.toDouble());
+      // Coordinates are normalised → scale directly to original image pixels
+      final x1 = (row[0] * origW).clamp(0.0, origW.toDouble());
+      final y1 = (row[1] * origH).clamp(0.0, origH.toDouble());
+      final x2 = (row[2] * origW).clamp(0.0, origW.toDouble());
+      final y2 = (row[3] * origH).clamp(0.0, origH.toDouble());
 
       // Skip degenerate boxes
       if (x2 <= x1 || y2 <= y1) continue;
@@ -160,17 +162,27 @@ class FishDetector {
   }
 
   // ─── Draw bounding boxes ──────────────────────────────────────────────────
+  // Box thickness and label size are proportional to image width so they
+  // remain visible on high-resolution camera photos.
   img.Image _drawDetections(img.Image image, List<Detection> detections) {
+    // Scale stroke width to image size (min 3 px, ~0.5 % of width)
+    final thickness = math.max(3, (image.width * 0.005).round());
+    final font = image.width > 1000 ? img.arial48 : img.arial24;
+    final labelPad = image.width > 1000 ? 12 : 6;
+    final labelH = image.width > 1000 ? 52 : 28;
+    final charW = image.width > 1000 ? 26 : 14;
+
+    final boxColor = img.ColorRgba8(0, 210, 190, 255);
+    final bgColor = img.ColorRgba8(0, 180, 160, 220);
+    final textColor = img.ColorRgba8(10, 10, 10, 255);
+
     for (final det in detections) {
       final x1 = det.x1.round();
       final y1 = det.y1.round();
       final x2 = det.x2.round();
       final y2 = det.y2.round();
 
-      // Cyan-teal box
-      final boxColor = img.ColorRgba8(0, 210, 190, 255);
-      const thickness = 3;
-
+      // Draw box border (multiple offset rects for thickness)
       for (int t = 0; t < thickness; t++) {
         img.drawRect(
           image,
@@ -180,26 +192,26 @@ class FishDetector {
         );
       }
 
-      // Label background + text
+      // Label: "Basket  87%"
       final label =
           '${det.label}  ${(det.confidence * 100).toStringAsFixed(0)}%';
-      final labelY = math.max(0, y1 - 22);
+      final labelY = math.max(0, y1 - labelH);
+      final labelW = label.length * charW + labelPad * 2;
 
       img.fillRect(
         image,
         x1: x1, y1: labelY,
-        x2: x1 + label.length * 8 + 8,
-        y2: labelY + 22,
-        color: img.ColorRgba8(0, 210, 190, 230),
+        x2: x1 + labelW, y2: labelY + labelH,
+        color: bgColor,
       );
 
       img.drawString(
         image,
         label,
-        font: img.arial14,
-        x: x1 + 4,
-        y: labelY + 4,
-        color: img.ColorRgba8(10, 10, 10, 255),
+        font: font,
+        x: x1 + labelPad,
+        y: labelY + labelPad,
+        color: textColor,
       );
     }
     return image;
