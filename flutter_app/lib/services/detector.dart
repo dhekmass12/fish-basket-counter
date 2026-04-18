@@ -42,8 +42,8 @@ class FishDetector {
 
   // Model was trained and exported at imgsz=416
   static const int _inputSize = 416;
-  // Matches the notebook's conf=0.25 used during test inference
-  static const double _confidenceThreshold = 0.25;
+  // Increased to 0.8 as requested by the user
+  static const double _confidenceThreshold = 0.8;
 
   // Single-class model: class 0 = "Basket"
   static const List<String> _classNames = ['Basket'];

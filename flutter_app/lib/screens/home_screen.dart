@@ -67,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _loadingImage = false);
-        _showError('Could not load image — please check app permissions.');
+        _showError('Could not use camera — please check app permissions.');
       }
     }
   }

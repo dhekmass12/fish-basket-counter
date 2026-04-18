@@ -17,7 +17,7 @@ class ImageViewerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Image Viewer',
+      title: 'Basket Counter',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
