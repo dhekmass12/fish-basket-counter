@@ -7,7 +7,9 @@ import '../services/detector.dart';
 import 'result_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.detector});
+
+  final FishDetector detector;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -21,7 +23,6 @@ class _HomeScreenState extends State<HomeScreen>
   String _inferringLabel = 'Analysing photo…';
 
   final ImagePicker _picker = ImagePicker();
-  final FishDetector _detector = FishDetector();
 
   late final AnimationController _fadeController;
   late final Animation<double> _fadeAnimation;
@@ -42,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     _fadeController.dispose();
+    widget.detector.dispose();
     super.dispose();
   }
 
@@ -86,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen>
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (mounted) setState(() => _inferringLabel = 'Running detection…');
 
-      final result = await _detector.detect(_image!);
+      final result = await widget.detector.detect(_image!);
 
       if (mounted) setState(() => _inferringLabel = 'Almost done…');
       await Future<void>.delayed(const Duration(milliseconds: 200));
